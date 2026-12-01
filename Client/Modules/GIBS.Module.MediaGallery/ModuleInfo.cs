@@ -9,9 +9,9 @@ namespace GIBS.Module.MediaGallery
         {
             Name = "MediaGallery",
             Description = "Oqtane Media Gallery",
-            Version = "1.0.0",
+            Version = "11.0.0",
             ServerManagerType = "GIBS.Module.MediaGallery.Manager.MediaGalleryManager, GIBS.Module.MediaGallery.Server.Oqtane",
-            ReleaseVersions = "1.0.0",
+            ReleaseVersions = "1.0.0,11.0.0",
             Dependencies = "GIBS.Module.MediaGallery.Shared.Oqtane",
             PackageName = "GIBS.Module.MediaGallery" 
         };

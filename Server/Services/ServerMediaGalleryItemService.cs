@@ -8,6 +8,8 @@ using Oqtane.Repository;
 using Oqtane.Security;
 using Oqtane.Services;
 using Oqtane.Shared;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Processing;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -23,9 +25,8 @@ namespace GIBS.Module.MediaGallery.Services
         private readonly IHttpContextAccessor _accessor;
         private readonly Alias _alias;
         private readonly IFileRepository _files;
-        private readonly IImageService _imageService;
 
-        public ServerMediaGalleryItemService(IMediaGalleryItemRepository mediaGalleryItemRepository, IUserPermissions userPermissions, ITenantManager tenantManager, ILogManager logger, IHttpContextAccessor accessor, IFileRepository files, IImageService imageService)
+        public ServerMediaGalleryItemService(IMediaGalleryItemRepository mediaGalleryItemRepository, IUserPermissions userPermissions, ITenantManager tenantManager, ILogManager logger, IHttpContextAccessor accessor, IFileRepository files)
         {
             _mediaGalleryItemRepository = mediaGalleryItemRepository;
             _userPermissions = userPermissions;
@@ -33,7 +34,6 @@ namespace GIBS.Module.MediaGallery.Services
             _accessor = accessor;
             _alias = tenantManager.GetAlias();
             _files = files;
-            _imageService = imageService;
         }
 
         public Task<List<Models.MediaGalleryAlbum>> GetMediaGalleryAlbumsAsync(int ModuleId)
@@ -180,16 +180,11 @@ namespace GIBS.Module.MediaGallery.Services
                     string folderPath = System.IO.Path.GetDirectoryName(originalFilePath);
                     thumbFilePath = System.IO.Path.Combine(folderPath, thumbFileName);
 
-                    var resizedImagePath = _imageService.CreateImage(originalFilePath, width, height, "medium", "center", "white", "", originalFile.Extension, thumbFilePath);
+                    CreateResizedImage(originalFilePath, thumbFilePath, width, height);
 
-                    if (string.IsNullOrEmpty(resizedImagePath) || !System.IO.File.Exists(resizedImagePath))
-                    {
-                        throw new Exception("Image resizing failed. Resized file was not created.");
-                    }
-
-                    var fileInfo = new System.IO.FileInfo(resizedImagePath);
+                    var fileInfo = new System.IO.FileInfo(thumbFilePath);
                     int imageWidth, imageHeight;
-                    using (var image = await SixLabors.ImageSharp.Image.LoadAsync(resizedImagePath))
+                    using (var image = await SixLabors.ImageSharp.Image.LoadAsync(thumbFilePath))
                     {
                         imageWidth = image.Width;
                         imageHeight = image.Height;
@@ -278,14 +273,10 @@ namespace GIBS.Module.MediaGallery.Services
                     var resizedFileName = $"{System.IO.Path.GetFileNameWithoutExtension(originalFile.Name)}_resized.{originalFile.Extension}";
                     resizedFilePath = System.IO.Path.Combine(folderPath, resizedFileName);
 
-                    var resizedImagePath = _imageService.CreateImage(originalFilePath, resizeWidth, resizeHeight, "medium", "center", "white", "", originalFile.Extension, resizedFilePath);
-                    if (string.IsNullOrEmpty(resizedImagePath) || !System.IO.File.Exists(resizedImagePath))
-                    {
-                        throw new Exception("Image resizing failed. Resized file was not created.");
-                    }
+                    CreateResizedImage(originalFilePath, resizedFilePath, resizeWidth, resizeHeight);
 
-                    System.IO.File.Copy(resizedImagePath, originalFilePath, true);
-                    System.IO.File.Delete(resizedImagePath);
+                    System.IO.File.Copy(resizedFilePath, originalFilePath, true);
+                    System.IO.File.Delete(resizedFilePath);
 
                     var fileInfo = new System.IO.FileInfo(originalFilePath);
                     using (var image = await SixLabors.ImageSharp.Image.LoadAsync(originalFilePath))
@@ -313,6 +304,23 @@ namespace GIBS.Module.MediaGallery.Services
                 _logger.Log(LogLevel.Error, this, LogFunction.Update, ex, "Error Resizing Image for FileId {FileId}", fileId);
                 return null;
             }
+        }
+
+        private static void CreateResizedImage(string sourcePath, string destinationPath, int width, int height)
+        {
+            if (width <= 0 || height <= 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(width), "Image dimensions must be positive.");
+            }
+
+            using var image = Image.Load(sourcePath);
+            image.Mutate(context => context.AutoOrient().Resize(new ResizeOptions
+            {
+                Size = new Size(width, height),
+                Mode = ResizeMode.Crop,
+                Position = AnchorPositionMode.Center
+            }));
+            image.Save(destinationPath);
         }
     }
 }
